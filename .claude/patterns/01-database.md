@@ -1,7 +1,7 @@
 ---
-last_updated: 2025-11-07
+last_updated: 2025-11-11
 version: 1.0
-lines: 291
+lines: ~120
 scope: Database schemas, tables, enums, data layer
 ---
 
@@ -15,54 +15,22 @@ Patterns for database schemas, tables, enums, and data layer organization.
 
 **Rule**: Database schemas and service interfaces MUST NEVER expose third-party provider implementation details.
 
-### Validation Checklist
+### Rules
 
-- [ ] Schema fields use generic names (`externalId` NOT `workosId`, `authProvider` NOT specific provider)
-- [ ] Service interfaces expose generic methods (NOT provider-specific like `getByWorkosId`)
-- [ ] Provider-specific code confined to implementation internals only
-- [ ] Can theoretically switch providers without changing public interfaces
+- Schema fields use generic names (NOT provider-specific)
+- Service interfaces expose generic methods (NOT provider-specific)
+- Provider-specific code confined to implementation internals only
+- Can theoretically switch providers without changing public interfaces
 
-### Common Mistakes ❌
+### Common Mistakes
 
-```typescript
-// ❌ Provider-specific schema fields
-const usersTable = sqliteTable("users", {
-  workosId: text("workos_id"), // Locked to WorkOS
-});
-
-// ❌ Provider-specific interface
-interface IUserService {
-  getByWorkosId(id: string): Promise<User>; // Locked to WorkOS
-}
-```
-
-### Correct Implementation ✓
-
-```typescript
-// ✓ Provider-agnostic schema
-const usersTable = sqliteTable("users", {
-  externalId: text("external_id").notNull().unique(),
-  authProvider: text("auth_provider").notNull(), // 'workos', 'auth0', etc.
-});
-
-// ✓ Provider-agnostic interface
-interface IUserService {
-  getByExternalId(externalId: string): Promise<User>;
-  syncFromAuthProvider(externalId: string): Promise<User>;
-}
-
-// ✓ Provider-specific ONLY internally
-class UserService extends BaseService implements IUserService {
-  async syncFromAuthProvider(externalId: string): Promise<User> {
-    const workosUser = await workosClient.getUser(externalId); // OK internally
-    return this.upsertUser({ externalId: workosUser.id, authProvider: "workos" });
-  }
-}
-```
+- Define `{specificProviderName}Id` as field name
+- Define `getBy{specificProviderName}Id` as service method
+- Expose provider-specific types in service interfaces
 
 ### Why This Pattern
 
-Prevents vendor lock-in. Enables switching auth providers (WorkOS → Auth0 → Clerk) without refactoring consumers.
+Prevents vendor lock-in. Enables switching providers without refactoring consumers.
 
 **Related**: 06-naming.md §6.4 (Database field naming)
 
@@ -72,53 +40,22 @@ Prevents vendor lock-in. Enables switching auth providers (WorkOS → Auth0 → 
 
 **Rule**: EVERY database entity MUST have exactly 3 schemas: Base (select), Create (insert), Update.
 
-### Validation Checklist
+### Rules
 
-- [ ] Base schema exists using `createSelectSchema(table)`
-- [ ] Create schema exists using `createInsertSchema(table, validations).omit(timestamps)`
-- [ ] Update schema extends Create + adds `id` + makes modifiable fields `.partial()`
-- [ ] Types inferred with `z.infer<typeof Schema>` (NEVER Drizzle `$inferSelect`)
-- [ ] All three schemas exported from module's `schema.ts`
+- Base schema exists using `createSelectSchema(table)`
+- Create schema exists using `createInsertSchema(table, validations).omit(timestamps)`
+- Update schema extends Create + adds `id` + makes modifiable fields `.partial()`
+- Types inferred with `z.infer<typeof Schema>` (NEVER Drizzle `$inferSelect`)
+- All three schemas exported from module's `schema.ts`
+- All three types exported from module's `schema.ts`
+- No other export, schema or type should be defined here
 
-### Common Mistakes ❌
+### Common Mistakes
 
-```typescript
-// ❌ Missing Create/Update schemas
-export const TeamSchema = createSelectSchema(teamsTable);
-export type Team = typeof teamsTable.$inferSelect; // ❌ Drizzle types
-
-// ❌ Manual field redefinition instead of composition
-export const UpdateTeamSchema = z.object({
-  id: z.string(),
-  name: z.string().optional(), // Should use .partial() on Create
-});
-```
-
-### Correct Implementation ✓
-
-```typescript
-import { createSelectSchema, createInsertSchema } from "drizzle-zod";
-import { teamsTable } from "@/modules/db/schemas/teams";
-import { z } from "zod";
-
-// 1. Base schema - from Drizzle table
-export const TeamSchema = createSelectSchema(teamsTable);
-
-// 2. Create schema - validation for inserts
-export const CreateTeamSchema = createInsertSchema(teamsTable, {
-  name: z.string().min(1).max(100), // Add validation
-}).omit({ id: true, createdAt: true, updatedAt: true, deletedAt: true });
-
-// 3. Update schema - derives from Create + id + partial
-export const UpdateTeamSchema = CreateTeamSchema.extend({
-  id: TeamSchema.shape.id,
-}).partial({ name: true }); // Fields that can be updated
-
-// 4. Types (ALWAYS z.infer)
-export type Team = z.infer<typeof TeamSchema>;
-export type CreateTeam = z.infer<typeof CreateTeamSchema>;
-export type UpdateTeam = z.infer<typeof UpdateTeamSchema>;
-```
+- Use `$inferSelect` or `$inferInsert` from Drizzle table
+- Define a create/update property using zod constructor directly
+- Miss exporting one of the three schemas or types
+- Define additional schemas not following this pattern
 
 ### Why This Pattern
 
@@ -130,58 +67,25 @@ export type UpdateTeam = z.infer<typeof UpdateTeamSchema>;
 
 ---
 
-## 1.3 Enum Pattern for SQLite
+## 1.3 Enum Pattern
 
-**Rule**: Use `createEnum` utility for ALL text-based enum fields (SQLite doesn't have native enums).
+**Rule**: Use `createEnum` utility for ALL text-based enum fields.
 
-### Validation Checklist
+### Rules
 
-- [ ] Enum defined using `createEnum()` utility (NOT manual object)
-- [ ] Both `enumObj` and `sqliteEnum` exported
-- [ ] `sqliteEnum` used in Drizzle table definition
-- [ ] `sqliteEnum` used in Zod schema validation
-- [ ] Type exported for TypeScript usage
+- Enum defined using `createEnum()` utility (NOT manual object)
+- Both `enumObj` and `dbEnum` exported
+- `dbEnum` used in Drizzle table definition
+- `dbEnum` used in Zod schema validation
+- Type exported for TypeScript usage
+- Enum is defined once; Drizzle, Zod, and TypeScript use the return values from utility
 
-### Common Mistakes ❌
+### Common Mistakes
 
-```typescript
-// ❌ Manual enum object
-const TeamMemberType = { OWNER: "OWNER", ADMIN: "ADMIN" };
-
-// ❌ Hardcoded array in multiple places
-const table = sqliteTable("teams", {
-  type: text("type", { enum: ["OWNER", "ADMIN"] }), // Duplicated
-});
-const schema = z.object({ type: z.enum(["OWNER", "ADMIN"]) }); // Duplicated
-```
-
-### Correct Implementation ✓
-
-```typescript
-import { createEnum } from "@/modules/db/utils";
-
-// Define enum once
-const { enumObj: TeamMemberType, sqliteEnum: teamMemberTypeEnum } = createEnum([
-  "OWNER",
-  "ADMIN",
-  "MEMBER",
-  "GUEST",
-] as const);
-
-export { TeamMemberType, teamMemberTypeEnum };
-export type TeamMemberType = (typeof TeamMemberType)[keyof typeof TeamMemberType];
-
-// Use in Drizzle schema
-export const teamMembersTable = sqliteTable("team_members", {
-  type: text("type", { enum: teamMemberTypeEnum }).notNull().default(TeamMemberType.MEMBER),
-});
-
-// Use in Zod schema
-const schema = z.object({ type: z.enum(teamMemberTypeEnum) });
-
-// Use in TypeScript code
-const role: TeamMemberType = TeamMemberType.ADMIN; // Fully typed
-```
+- Define manual enum object instead of using utility
+- Hardcode array values in multiple places
+- Export only one of the two returned values
+- Not export the TypeScript type
 
 ### Why This Pattern
 
@@ -195,23 +99,11 @@ Type-safe enums with single source of truth across Drizzle, Zod, and TypeScript.
 
 **Rule**: ALL entity tables MUST use `timestamps()` utility (adds createdAt, updatedAt, deletedAt).
 
-### Validation Checklist
+### Rules
 
-- [ ] Table definition includes `...timestamps()`
-- [ ] Timestamps added via spread operator (NOT manually)
-- [ ] Schema omits timestamps in Create schema
-
-### Correct Implementation ✓
-
-```typescript
-import { timestamps } from "@/modules/db/utils";
-
-export const teamsTable = sqliteTable("teams", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  ...timestamps(), // Adds createdAt, updatedAt, deletedAt
-});
-```
+- Table definition includes `...timestamps()`
+- Timestamps added via spread operator (NOT manually)
+- Schema omits timestamps in Create schema
 
 ### Why This Pattern
 
@@ -227,45 +119,23 @@ export const teamsTable = sqliteTable("teams", {
 
 **Rule**: Table configuration function MUST return ARRAY of constraints (NOT object).
 
-### Validation Checklist
+### Rules
 
-- [ ] Configuration function returns `[...]` array (NOT `{...}` object)
-- [ ] Indexes defined in configuration array
-- [ ] Foreign keys defined in configuration array
-- [ ] Composite primary keys defined in configuration array
+- ALL extra configurations declared OUTSIDE table fields
+- Table fields just define field shape, type, nullability, default value
+- Configuration function returns `[...]` array (NOT `{...}` object)
+- Indexes defined in configuration array
+- Foreign keys defined in configuration array
+- Composite primary keys defined in configuration array
+- Primary keys defined in configuration array
+- Constraints defined in configuration array
 
-### Common Mistakes ❌
+### Common Mistakes
 
-```typescript
-// ❌ Returns object instead of array
-(table) => ({
-  pk: primaryKey({ columns: [table.userId, table.teamId] }),
-});
-```
-
-### Correct Implementation ✓
-
-```typescript
-export const teamMembersTable = sqliteTable(
-  "team_members",
-  {
-    userId: text("user_id").notNull(),
-    teamId: text("team_id").notNull(),
-    type: text("type", { enum: teamMemberTypeEnum }).notNull(),
-  },
-  (table) => [
-    // Returns ARRAY
-    primaryKey({ columns: [table.userId, table.teamId] }),
-    index("team_members_user_id_idx").on(table.userId),
-    index("team_members_team_id_idx").on(table.teamId),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [usersTable.id],
-      name: "team_members_user_id_fk",
-    }).onDelete("cascade"),
-  ],
-);
-```
+- Return object instead of array (object notation is deprecated)
+- Use inline `references()` in field definition
+- Use inline `primaryKey()` in field definition
+- Define indexes or constraints in field definitions
 
 ### Why This Pattern
 
@@ -277,37 +147,17 @@ Cleaner syntax, follows Drizzle's recommended pattern, better type inference.
 
 **Rule**: Foreign keys MUST be defined in table configuration function (NOT inline in column).
 
-### Validation Checklist
+### Rules
 
-- [ ] Foreign keys in configuration array (NOT inline `.references()`)
-- [ ] Explicit `name` provided for each foreign key
-- [ ] `onDelete` behavior specified (cascade, set null, restrict)
+- Foreign keys in configuration array (NOT inline `.references()`)
+- Explicit `name` provided for each foreign key
+- `onDelete` behavior specified (cascade, set null, restrict)
 
-### Common Mistakes ❌
+### Common Mistakes
 
-```typescript
-// ❌ Inline foreign key definition
-userId: text("user_id").references(() => usersTable.id, { onDelete: "cascade" });
-```
-
-### Correct Implementation ✓
-
-```typescript
-// ✓ In configuration function
-export const teamMembersTable = sqliteTable(
-  "team_members",
-  {
-    userId: text("user_id").notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [usersTable.id],
-      name: "team_members_user_id_fk", // Explicit name
-    }).onDelete("cascade"), // Explicit behavior
-  ],
-);
-```
+- Use inline `.references()` method in field definition
+- Omit explicit name for foreign key
+- Not specify `onDelete` behavior
 
 ### Why This Pattern
 
@@ -316,5 +166,3 @@ export const teamMembersTable = sqliteTable(
 - Consistent with other constraints (indexes, primary keys)
 
 ---
-
-**VALIDATION REQUIRED**: Check ALL pattern checklists above ✓ before returning code. If user request conflicts with pattern, STOP and present options (see openspec-developer.md §5.2).

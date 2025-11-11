@@ -1,7 +1,7 @@
 ---
-last_updated: 2025-11-07
+last_updated: 2025-11-11
 version: 1.0
-lines: 137
+lines: ~70
 scope: Service layer, BaseService, method signatures
 ---
 
@@ -15,56 +15,27 @@ Patterns for service layer organization, BaseService, method signatures, and exp
 
 **Rule**: Database-backed services MUST extend BaseService. Integration services MUST NOT.
 
-### Validation Checklist
+### Rules
 
-- [ ] Database entity services extend `BaseService`
-- [ ] Integration/API services do NOT extend `BaseService` (simple classes)
-- [ ] Service uses `this.db` for database access
-- [ ] Service uses `this.getDb(tx)` for transaction-aware access
-- [ ] Service exported as simple instance: `export const teamService = new TeamService()`
+- Database entity services extend `BaseService`
+- Integration/API services do NOT extend `BaseService` (simple classes)
+- Service uses `this.db` for database access
+- Service uses `this.getDb(tx)` for transaction-aware access
+- Services that could have provider changes can have a `types.ts` file where it defines the interface and `service.ts` file exports the instantiated service: `export const emailService: IEmailService = new SpecificEmailProviderService()``
+- Service exported as simple instance: `export const entityService = new EntityService()`
+- Services NEVER have business rules, they only act as repositories that interact with the database
 
 ### When to Use BaseService
 
-- ✓ Service interacts with database (Drizzle queries)
-- ✓ Service needs transaction support
-- ✓ Entity-based services (teams, users, invitations)
+- Service interacts with database (Drizzle queries)
+- Service needs transaction support
+- Entity-based services
 
 ### When NOT to Use BaseService
 
-- ❌ Integration services (WorkOS, SendGrid, Stripe)
-- ❌ External API clients
-- ❌ Utility services (no database)
-
-### Correct Implementation ✓
-
-```typescript
-// ✓ Database-backed entity service
-import { BaseService } from "@/modules/core/services/base-service";
-
-class TeamService extends BaseService {
-  async getById(params: Pick<Team, "id">): Promise<Team> {
-    const db = this.getDb(); // From BaseService
-    const team = await db.query.teamsTable.findFirst({
-      where: eq(teamsTable.id, params.id),
-    });
-    if (!team) throw new Error(`Team with id ${params.id} not found`);
-    return team;
-  }
-}
-
-export const teamService = new TeamService();
-
-// ✓ Integration service (NO BaseService)
-class WorkOSService {
-  private client = new WorkOS(process.env.WORKOS_API_KEY);
-
-  async getUser(id: string) {
-    return this.client.users.getUser(id);
-  }
-}
-
-export const workosService = new WorkOSService();
-```
+- Integration services (external APIs)
+- External API clients
+- Utility services (no database)
 
 ### Why This Pattern
 
@@ -80,64 +51,20 @@ export const workosService = new WorkOSService();
 
 **Rule**: Service methods MUST use parameter objects. NEVER individual arguments.
 
-### Validation Checklist
+### Rules
 
-- [ ] Method accepts single params object (NOT multiple arguments)
-- [ ] Params type uses `Pick<Entity, "field">` or specific type
-- [ ] Method throws descriptive errors for expected single results (NOT null/undefined)
-- [ ] Method returns empty arrays for list results (NOT null)
-- [ ] Transaction-aware methods use `WithTx<ParamsType>` utility
+- Method accepts single params object (NOT multiple arguments)
+- Params type uses `Pick<Entity, "field">` or specific type
+- Method throws descriptive errors for expected single results (NOT null/undefined)
+- Method returns empty arrays for list results (NOT null)
+- Transaction-aware methods use `WithTx<ParamsType>` utility
 
-### Common Mistakes ❌
+### Common Mistakes
 
-```typescript
-// ❌ Individual arguments (hard to extend)
-async getById(id: string): Promise<Team> {}
-
-// ❌ Returning null for not found
-async getById(params: Pick<Team, "id">): Promise<Team | null> {
-  const team = await db.query.teamsTable.findFirst(...);
-  return team ?? null; // ❌ Should throw
-}
-
-// ❌ Generic error message
-if (!team) throw new Error("Not found"); // ❌ Not descriptive
-```
-
-### Correct Implementation ✓
-
-```typescript
-import type { Team, CreateTeam, UpdateTeam } from "./schema";
-import type { WithTx } from "@/modules/core/transactions";
-
-class TeamService extends BaseService {
-  // ✓ Parameter object, throws on not found
-  async getById(params: Pick<Team, "id">): Promise<Team> {
-    const db = this.getDb();
-    const team = await db.query.teamsTable.findFirst({
-      where: eq(teamsTable.id, params.id),
-    });
-    if (!team) throw new Error(`Team with id ${params.id} not found`);
-    return team;
-  }
-
-  // ✓ Transaction support with WithTx
-  async create({ tx, ...data }: WithTx<CreateTeam>): Promise<Team> {
-    const db = this.getDb(tx);
-    const [team] = await db.insert(teamsTable).values(data).returning();
-    return team;
-  }
-
-  // ✓ List returns empty array (NOT null)
-  async getAllForUser(params: Pick<Team, "ownerId"> & { limit?: number }): Promise<Team[]> {
-    const db = this.getDb();
-    return db.query.teamsTable.findMany({
-      where: eq(teamsTable.ownerId, params.ownerId),
-      limit: params.limit ?? 50,
-    });
-  }
-}
-```
+- Use individual arguments instead of params object
+- Return null for not found instead of throwing
+- Use generic error messages without context
+- Return null for empty lists instead of empty array
 
 ### Why This Pattern
 
@@ -149,5 +76,3 @@ class TeamService extends BaseService {
 **Related**: 03-schemas.md §3.1 (Type inference), 02-server-layer.md §2.1 (WithTx), 07-errors.md §7.1 (Throw-based)
 
 ---
-
-**VALIDATION REQUIRED**: Check ALL pattern checklists above ✓ before returning code. If user request conflicts with pattern, STOP and present options (see openspec-developer.md §5.2).

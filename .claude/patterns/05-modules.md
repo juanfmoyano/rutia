@@ -122,7 +122,7 @@ modules/db/
 ├── utils/
 ├── create-enum.ts                             # createEnum utility 
 └── timestamps.ts                              # timestamps utility
-└── db-service.ts                              # Singleton DB instance
+└── service.ts                                 # Singleton DB instance
 
 
 ### Rules

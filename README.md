@@ -1,46 +1,57 @@
-# Rutia
+# 🏋️‍♂️ Rutia
 
-> Modern workout tracking platform with AI coaching
-
-**Stack:** Next.js 15, PostgreSQL, Drizzle ORM, Auth.js, shadcn/ui, Tailwind CSS
-
-Tech Stack
-Core
-Framework: Next.js 15 (App Router, React Server Components)
-Language: TypeScript 5 (strict mode)
-Database: PostgreSQL 16 (Neon)
-ORM: Drizzle ORM
-Auth: Auth.js (NextAuth v5)
-Deployment: Vercel
-UI
-Styling: Tailwind CSS 4
-Components: shadcn/ui (Radix UI primitives)
-Icons: Lucide React
-Charts: Recharts
-Animations: Framer Motion
-Future
-API: tRPC (Phase 10 - when preparing mobile)
-Mobile: Expo / React Native (Phase 11)
-AI: OpenAI API + Vercel AI SDK (Phase 9)
-Vector DB: pgvector extension (Phase 9)
-Caching: Upstash Redis (Phase 14)
-Jobs (Phase 14)
+> **Modern workout tracking platform with AI coaching.**  
+> Built for athletes and trainers who want performance, simplicity, and intelligence — all in one app.
 
 ---
 
-## Vision
+## 🚀 Tech Stack
 
-Rutia combines the simplicity of Strong, the social features of Hevy, and AI-powered coaching - all accessible from web and mobile.
+### Core
+- **Framework:** Next.js 15 (App Router, React Server Components)
+- **Language:** TypeScript 5 (strict mode)
+- **Database:** PostgreSQL 16 (Neon)
+- **ORM:** Drizzle ORM
+- **Auth:** Auth.js (NextAuth v5)
+- **Deployment:** Vercel
 
-**Target users:**
-- Athletes who want easy workout tracking with smart insights
-- Trainers who need to create and assign routines to clients
+### UI
+- **Styling:** Tailwind CSS 4  
+- **Components:** shadcn/ui (Radix UI primitives)  
+- **Icons:** Lucide React  
+- **Charts:** Recharts  
+- **Animations:** Framer Motion  
 
-**Differentiators:**
-- Web + Mobile (competitors are mobile-only)
-- AI coach included
-- Visual routine sharing (viral growth)
-- Modern, fast UI
+### Future Integrations
+- **API:** tRPC 
+- **Mobile:** Expo / React Native  
+- **AI:** OpenAI API + Vercel AI SDK
+- **Vector DB:** pgvector (embeddings for AI coach)  
+- **Caching:** Upstash Redis  
+- **Jobs & Background Tasks:** TBD 
 
+---
 
+## 🎯 Vision
+
+Rutia combines the **simplicity of Strong**, the **social energy of Hevy**, and the **intelligence of AI coaching** — all accessible from web and mobile.
+
+The goal:  
+To make tracking workouts as satisfying as completing them.
+
+---
+
+## 👥 Target Users
+
+- **Athletes** who want an easy, beautiful way to log workouts and see progress  
+- **Trainers** who need to build, assign, and track client routines  
+
+---
+
+## 💡 Why Rutia?
+
+- 🌐 **Web + Mobile:** Unlike most fitness apps, Rutia runs seamlessly on both.  
+- 🧠 **AI Coaching:** Personalized insights and progression suggestions.  
+- 🎨 **Visual Sharing:** Create and share beautiful workout cards.  
+- ⚡️ **Modern UI:** Fast, clean, and built for daily use.  
 

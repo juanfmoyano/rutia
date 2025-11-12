@@ -147,6 +147,7 @@ app/{route}/
 - Handles `onSuccess` and `onError` callbacks
 - Disables button during `status === "executing"`
 - Uses shadcn Form components
+- Uses conditional FormDescription to prevent layout shifts (§9.5.1)
 
 ### Why This Pattern
 
@@ -155,6 +156,29 @@ app/{route}/
 - Progressive validation (only shows errors after user interaction)
 
 **Related**: 09-frontend.md §9.6 (Mutations), 09-frontend.md §9.7 (Schema separation)
+
+---
+
+## 9.5.1 Form Layout Stability Pattern
+
+**Rule**: Prevent layout shifts when errors appear by conditionally hiding FormDescription.
+
+### Rules
+
+- Always include both FormDescription and FormMessage for fields with descriptions
+- Use `cn()` utility with conditional hidden class based on field error state
+- Check specific field error in form state, not general form state
+- FormMessage automatically shows when field has error
+- This reserves the same vertical space for either description or error message
+
+### Why This Pattern
+
+- Prevents jarring layout shifts when validation errors appear
+- Maintains consistent vertical spacing in forms
+- Better UX: form doesn't "jump" when user makes mistakes
+- Space is always reserved for either help text or error message
+
+**Related**: 09-frontend.md §9.5 (Form handling)
 
 ---
 
